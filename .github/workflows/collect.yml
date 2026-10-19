@@ -24,8 +24,8 @@ jobs:
         run: |
           Rscript auto_daily_github.R
 
-# 주가 및 투자지표 CSV 만들기
-name: Save collected CSV files
+      # 주가 및 투자지표 CSV 보관
+      - name: Save collected CSV files
         uses: actions/upload-artifact@v4
         with:
           name: stock-data
