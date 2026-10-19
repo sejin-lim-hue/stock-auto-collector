@@ -130,6 +130,72 @@ if (nrow(valid_prices) > 0) {
   )
 }
 
+
+# 8-1. 종목별 주가 수익률 비교 그래프
+
+# 날짜와 종목코드별로 정렬
+return_data <- valid_prices[
+  order(valid_prices$종목코드, valid_prices$날짜),
+]
+
+# 종목별 첫 거래일 종가를 기준으로 수익률 계산
+return_data$기준종가 <- ave(
+  return_data$종가_숫자,
+  return_data$종목코드,
+  FUN = function(x) x[1]
+)
+
+return_data$수익률 <- (
+  return_data$종가_숫자 / return_data$기준종가 - 1
+) * 100
+
+# 첫 종가가 0보다 큰 데이터만 사용
+return_data <- return_data[
+  !is.na(return_data$기준종가) &
+    return_data$기준종가 > 0 &
+    is.finite(return_data$수익률),
+]
+
+if (nrow(return_data) > 0) {
+
+  p_return <- ggplot(
+    return_data,
+    aes(
+      x = 날짜,
+      y = 수익률,
+      color = 종목명,
+      group = 종목코드
+    )
+  ) +
+    geom_line(linewidth = 0.9) +
+    geom_hline(
+      yintercept = 0,
+      linetype = "dashed",
+      color = "gray50"
+    ) +
+    labs(
+      title = "자동차 업종 종목별 주가 수익률 비교",
+      subtitle = "각 종목의 첫 거래일 종가를 기준으로 계산",
+      x = "날짜",
+      y = "수익률 (%)",
+      color = "종목"
+    ) +
+    theme_minimal(
+      base_size = 12,
+      base_family = "NanumGothic"
+    )
+
+  ggsave(
+    "reports/return_comparison.png",
+    plot = p_return,
+    width = 10,
+    height = 6,
+    dpi = 150
+  )
+
+  cat("수익률 비교 그래프 생성 완료\n")
+}
+
 # 9. PER 및 PBR 데이터 정리
 if ("PER" %in% names(indicators)) {
   indicators$PER_숫자 <- to_number(indicators$PER)
@@ -263,6 +329,18 @@ if (file.exists("reports/price_trend.png")) {
     "## 주요 종목 주가 추이",
     "",
     "![주가 추이](reports/price_trend.png)",
+    ""
+  )
+}
+
+if (file.exists("reports/return_comparison.png")) {
+  report_lines <- c(
+    report_lines,
+    "## 종목별 주가 수익률 비교",
+    "",
+    "각 종목의 첫 거래일 종가를 기준으로 계산한 누적 수익률이야.",
+    "",
+    "![수익률 비교](reports/return_comparison.png)",
     ""
   )
 }
