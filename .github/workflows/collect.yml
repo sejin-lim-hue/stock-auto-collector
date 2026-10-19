@@ -1,12 +1,13 @@
+
 name: Daily Auto Stock Collector
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: # workflow 자동 그리고 수동 실행도 가능
   schedule:
     - cron: '30 8 * * 1-5'
 
 permissions:
-  contents: write
+  contents: write # 저장소에 파일을 커밋 가능
 
 jobs:
   collect:
