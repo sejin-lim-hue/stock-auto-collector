@@ -9,6 +9,24 @@ if (!requireNamespace("ggplot2", quietly = TRUE)) {
 
 library(ggplot2)
 
+# 한글 글꼴 설치 (GitHub Actions는 Ubuntu 환경)
+system(
+  "sudo apt-get update -qq && sudo apt-get install -y fonts-nanum",
+  ignore.stdout = TRUE,
+  ignore.stderr = TRUE
+)
+
+# 한글 글꼴 캐시 갱신
+system("fc-cache -f", ignore.stdout = TRUE, ignore.stderr = TRUE)
+
+# 그래프 기본 글꼴 설정
+theme_set(
+  theme_minimal(
+    base_size = 12,
+    base_family = "NanumGothic"
+  )
+)
+
 # 2. 데이터 파일 경로
 price_file <- "auto_prices.csv"
 indicator_file <- "auto_indicators.csv"
