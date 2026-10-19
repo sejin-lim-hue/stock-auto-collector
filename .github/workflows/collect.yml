@@ -3,7 +3,10 @@ name: Daily Auto Stock Collector
 on:
   workflow_dispatch:
   schedule:
-    - cron: '30 0 * * 1-5'
+    - cron: '30 8 * * 1-5'
+
+permissions:
+  contents: write
 
 jobs:
   collect:
@@ -12,6 +15,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Set up R
         uses: r-lib/actions/setup-r@v2
@@ -24,13 +29,10 @@ jobs:
         run: |
           Rscript auto_daily_github.R
 
-      # 주가 및 투자지표 CSV 보관
-      - name: Save collected CSV files
-        uses: actions/upload-artifact@v4
-        with:
-          name: stock-data
-          path: |
-            auto_prices.csv
-            auto_indicators.csv
-          if-no-files-found: warn
-          retention-days: 30
+      - name: Commit updated CSV files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add auto_prices.csv auto_indicators.csv auto_log.txt
+          git diff --cached --quiet || git commit -m "Update daily auto stock data"
+          git push
