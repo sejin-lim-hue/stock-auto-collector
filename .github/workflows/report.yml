@@ -1,0 +1,51 @@
+
+name: Generate Daily Report
+
+on:
+  workflow_run:
+    workflows: ["Daily Auto Stock Collector"]
+    types:
+      - completed
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  generate-report:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up R
+        uses: r-lib/actions/setup-r@v2
+
+      - name: Install ggplot2
+        run: |
+          Rscript -e 'install.packages("ggplot2", repos="https://cloud.r-project.org")'
+
+      - name: Generate report and charts
+        run: |
+          Rscript report.R
+
+      - name: Commit report files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add report.md reports/
+          if git diff --cached --quiet; then
+            echo "변경된 보고서가 없습니다."
+          else
+            git commit -m "Generate daily stock report"
+            git push
+          fi
