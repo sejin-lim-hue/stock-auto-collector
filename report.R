@@ -287,4 +287,4 @@ writeLines(
 
 cat("보고서 생성 완료\n")
 cat("Markdown 파일: report.md\n")
-cat("그림 저장 폴더: reports/\n"
+cat("그림 저장 폴더: reports/\n")
