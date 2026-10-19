@@ -34,6 +34,9 @@ if (!all(c("종목코드", "종목명") %in% names(stocks))) {
   stop("종목 목록에 종목코드 또는 종목명 열이 없습니다.")
 }
 
+# ========================================
+# 주가 수집하기
+# =========================================
 # 기존 주가 데이터 불러오기
 if (file.exists(price_file)) {
   old_data <- read.csv(
@@ -145,3 +148,126 @@ if (length(new_list) > 0) {
   cat("\n새로 수집된 데이터가 없습니다. 로그 파일을 확인하세요.\n")
 }
 
+# ==========================================
+# 투자지표 수집하기
+# ==========================================
+
+indicator_file <- file.path(data_dir, "auto_indicators.csv")
+
+indicator_codes <- c(
+  "marketValue", "foreignRate",
+  "highPriceOf52Weeks", "lowPriceOf52Weeks",
+  "per", "eps", "cnsPer", "cnsEps",
+  "pbr", "bps", "dividendYieldRatio",
+  "dividend", "accumulatedTradingValue"
+)
+
+indicator_names <- c(
+  "시가총액", "외국인보유관련비율",
+  "52주최고가", "52주최저가",
+  "PER", "EPS", "추정PER", "추정EPS",
+  "PBR", "BPS", "배당수익률",
+  "주당배당금", "거래대금"
+)
+
+indicator_results <- list()
+
+for (i in seq_len(nrow(stocks))) {
+
+  code <- stocks$종목코드[i]
+  name <- stocks$종목명[i]
+
+  result <- tryCatch({
+
+    url <- paste0(
+      "https://m.stock.naver.com/api/stock/",
+      code, "/integration"
+    )
+
+    response <- GET(
+      url,
+      user_agent("Mozilla/5.0"),
+      timeout(30)
+    )
+
+    stop_for_status(response)
+
+    body <- content(
+      response,
+      as = "text",
+      encoding = "UTF-8"
+    )
+
+    api_data <- fromJSON(body, flatten = TRUE)
+
+    if (is.null(api_data$totalInfos)) {
+      stop("투자지표 항목이 응답에 없어.")
+    }
+
+    info <- api_data$totalInfos
+    values <- setNames(info$value, info$code)
+
+    row <- data.frame(
+      수집일 = format(Sys.Date(), "%Y-%m-%d"),
+      종목코드 = code,
+      종목명 = name,
+      stringsAsFactors = FALSE,
+      check.names = FALSE
+    )
+
+    for (j in seq_along(indicator_codes)) {
+      key <- indicator_codes[j]
+
+      if (key %in% names(values)) {
+        row[[indicator_names[j]]] <- unname(values[key])
+      } else {
+        row[[indicator_names[j]]] <- NA_character_
+      }
+    }
+
+    cat("투자지표 수집 성공:", code, name, "\n")
+    row
+
+  }, error = function(e) {
+
+    cat(
+      "투자지표 수집 실패:",
+      code, name, "-",
+      conditionMessage(e), "\n"
+    )
+
+    NULL
+  })
+
+  if (!is.null(result)) {
+    indicator_results[[length(indicator_results) + 1L]] <- result
+  }
+
+  Sys.sleep(0.3)
+}
+
+if (length(indicator_results) > 0) {
+
+  new_indicators <- do.call(rbind, indicator_results)
+
+  write.csv(
+    new_indicators,
+    indicator_file,
+    row.names = FALSE,
+    fileEncoding = "UTF-8",
+    na = ""
+  )
+
+  cat(
+    "\n투자지표 저장 완료:",
+    indicator_file, "\n"
+  )
+
+  cat(
+    "투자지표 수집 종목 수:",
+    nrow(new_indicators), "\n"
+  )
+
+} else {
+  stop("투자지표 수집에 성공한 종목이 없어.")
+}
