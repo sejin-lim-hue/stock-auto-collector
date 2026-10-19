@@ -170,6 +170,20 @@ indicator_names <- c(
   "주당배당금", "거래대금"
 )
 
+# 1. 기존 투자지표 파일 불러오기
+if (file.exists(indicator_file)) {
+  old_indicators <- read.csv(
+    indicator_file,
+    fileEncoding = "UTF-8",
+    colClasses = "character",
+    check.names = FALSE,
+    na.strings = c("NA", "")
+  )
+} else {
+  old_indicators <- data.frame()
+}
+
+# 2. 오늘 수집한 투자지표를 담을 목록
 indicator_results <- list()
 
 for (i in seq_len(nrow(stocks))) {
@@ -205,7 +219,10 @@ for (i in seq_len(nrow(stocks))) {
     }
 
     info <- api_data$totalInfos
-    values <- setNames(info$value, info$code)
+    values <- setNames(
+      as.character(info$value),
+      info$code
+    )
 
     row <- data.frame(
       수집일 = format(Sys.Date(), "%Y-%m-%d"),
@@ -246,12 +263,66 @@ for (i in seq_len(nrow(stocks))) {
   Sys.sleep(0.3)
 }
 
+# 3. 신규 데이터와 기존 데이터 합치기
 if (length(indicator_results) > 0) {
 
   new_indicators <- do.call(rbind, indicator_results)
 
+  # 기존 파일이 없으면 빈 데이터로 시작
+  all_cols <- union(
+    names(old_indicators),
+    names(new_indicators)
+  )
+
+  # 두 데이터의 열 구성을 동일하게 맞추기
+  for (col in setdiff(all_cols, names(old_indicators))) {
+    old_indicators[[col]] <- NA_character_
+  }
+
+  for (col in setdiff(all_cols, names(new_indicators))) {
+    new_indicators[[col]] <- NA_character_
+  }
+
+  old_indicators <- old_indicators[, all_cols, drop = FALSE]
+  new_indicators <- new_indicators[, all_cols, drop = FALSE]
+
+  # 모든 열을 문자형으로 통일
+  old_indicators[] <- lapply(
+    old_indicators, as.character
+  )
+
+  new_indicators[] <- lapply(
+    new_indicators, as.character
+  )
+
+  all_indicators <- rbind(
+    old_indicators,
+    new_indicators
+  )
+
+  # 수집일과 종목코드가 같으면 마지막 기록만 유지
+  all_indicators <- all_indicators[
+    !duplicated(
+      all_indicators[c("수집일", "종목코드")],
+      fromLast = TRUE
+    ),
+    ,
+    drop = FALSE
+  ]
+
+  # 날짜와 종목코드 순으로 정렬
+  all_indicators <- all_indicators[
+    order(
+      all_indicators$수집일,
+      all_indicators$종목코드
+    ),
+    ,
+    drop = FALSE
+  ]
+
+  # 누적된 전체 데이터 저장
   write.csv(
-    new_indicators,
+    all_indicators,
     indicator_file,
     row.names = FALSE,
     fileEncoding = "UTF-8",
@@ -259,15 +330,23 @@ if (length(indicator_results) > 0) {
   )
 
   cat(
-    "\n투자지표 저장 완료:",
+    "\n투자지표 누적 저장 완료:",
     indicator_file, "\n"
   )
 
   cat(
-    "투자지표 수집 종목 수:",
-    nrow(new_indicators), "\n"
+    "전체 누적 행 수:",
+    nrow(all_indicators), "\n"
+  )
+
+  cat(
+    "누적 수집일 수:",
+    length(unique(all_indicators$수집일)), "\n"
   )
 
 } else {
-  stop("투자지표 수집에 성공한 종목이 없어.")
+  stop(
+    "이번 실행에서 투자지표를 하나도 수집하지 못했어. ",
+    "기존 누적 파일은 변경하지 않았어."
+  )
 }
