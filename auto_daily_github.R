@@ -2,7 +2,7 @@ library(httr)
 library(jsonlite)
 
 # 저장 폴더와 파일
-data_dir <- "C:/stock_auto"
+data_dir <- "." # "." = 현재 작업 폴더
 stock_file <- file.path(data_dir, "auto_stocks.csv")
 price_file <- file.path(data_dir, "auto_prices.csv")
 log_file <- file.path(data_dir, "auto_log.txt")
