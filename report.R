@@ -196,6 +196,122 @@ if (nrow(return_data) > 0) {
   cat("수익률 비교 그래프 생성 완료\n")
 }
 
+# 8-2. 자동차 업종 전체 종목 이동평균선 분석
+
+# 최근 3개월의 날짜 범위
+latest_date <- max(valid_prices$날짜, na.rm = TRUE)
+start_date <- latest_date - 92
+
+# 종목별로 날짜순 정렬
+ma_data <- valid_prices[
+  order(valid_prices$종목코드, valid_prices$날짜),
+]
+
+# 종목별 이동평균선 계산
+ma_data$MA5 <- ave(
+  ma_data$종가_숫자,
+  ma_data$종목코드,
+  FUN = function(x) {
+    as.numeric(stats::filter(
+      x,
+      rep(1 / 5, 5),
+      sides = 1
+    ))
+  }
+)
+
+ma_data$MA20 <- ave(
+  ma_data$종가_숫자,
+  ma_data$종목코드,
+  FUN = function(x) {
+    as.numeric(stats::filter(
+      x,
+      rep(1 / 20, 20),
+      sides = 1
+    ))
+  }
+)
+
+ma_data$MA60 <- ave(
+  ma_data$종가_숫자,
+  ma_data$종목코드,
+  FUN = function(x) {
+    as.numeric(stats::filter(
+      x,
+      rep(1 / 60, 60),
+      sides = 1
+    ))
+  }
+)
+
+# 최근 3개월 그래프에 사용할 데이터
+ma_recent <- ma_data[
+  ma_data$날짜 >= start_date &
+    ma_data$날짜 <= latest_date,
+]
+
+# 종목별 그래프 생성
+stock_codes <- unique(ma_recent$종목코드)
+
+for (code in stock_codes) {
+
+  stock_data <- ma_recent[
+    ma_recent$종목코드 == code,
+  ]
+
+  if (nrow(stock_data) == 0) next
+
+  stock_name <- stock_data$종목명[1]
+
+  p_ma <- ggplot(stock_data, aes(x = 날짜)) +
+    geom_line(
+      aes(y = 종가_숫자, color = "종가"),
+      linewidth = 0.7
+    ) +
+    geom_line(
+      aes(y = MA5, color = "5일선"),
+      linewidth = 0.7
+    ) +
+    geom_line(
+      aes(y = MA20, color = "20일선"),
+      linewidth = 0.8
+    ) +
+    geom_line(
+      aes(y = MA60, color = "60일선"),
+      linewidth = 0.8
+    ) +
+    labs(
+      title = paste(stock_name, "이동평균선 분석"),
+      subtitle = paste(
+        format(start_date),
+        "~",
+        format(latest_date)
+      ),
+      x = "날짜",
+      y = "주가 (원)",
+      color = "선 종류"
+    ) +
+    theme_minimal(
+      base_size = 12,
+      base_family = "NanumGothic"
+    )
+
+  ggsave(
+    filename = paste0(
+      "reports/ma_",
+      code,
+      ".png"
+    ),
+    plot = p_ma,
+    width = 10,
+    height = 6,
+    dpi = 150
+  )
+}
+
+cat("이동평균선 그래프 생성 완료\n")
+cat("분석 종목 수:", length(stock_codes), "\n")
+
 # 9. PER 및 PBR 데이터 정리
 if ("PER" %in% names(indicators)) {
   indicators$PER_숫자 <- to_number(indicators$PER)
@@ -343,6 +459,40 @@ if (file.exists("reports/return_comparison.png")) {
     "![수익률 비교](reports/return_comparison.png)",
     ""
   )
+}
+
+# 이동평균선 그래프를 보고서에 추가
+report_lines <- c(
+  report_lines,
+  "## 종목별 이동평균선 분석",
+  "",
+  "최근 3개월의 종가와 5일·20일·60일 이동평균선이야.",
+  ""
+)
+
+for (code in stock_codes) {
+
+  stock_name <- ma_data$종목명[
+    match(code, ma_data$종목코드)
+  ]
+
+  image_file <- paste0("reports/ma_", code, ".png")
+
+  if (file.exists(image_file)) {
+    report_lines <- c(
+      report_lines,
+      paste0("### ", stock_name),
+      "",
+      paste0(
+        "![",
+        stock_name,
+        " 이동평균선](reports/ma_",
+        code,
+        ".png)"
+      ),
+      ""
+    )
+  }
 }
 
 if (file.exists("reports/per_comparison.png")) {
