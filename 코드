@@ -340,3 +340,181 @@ cat("Q3 이동 상관관계:", nrow(q3_rolling), "일\n")
 cat("Q4 거래량 급증 요약:", nrow(q4_summary), "개 기준\n")
 
 cat("\n결과 저장 위치:", OUT_DIR, "\n")
+
+# ==========================================================
+# 재무 공통질문 Q1~Q5 데이터 수집
+# Local Windows RStudio
+# ==========================================================
+
+# 1. 패키지
+packages <- c("dplyr", "tidyr", "readr", "rvest", "stringr", "purrr")
+
+missing_pkgs <- packages[
+  !vapply(packages, requireNamespace, logical(1), quietly = TRUE)
+]
+
+if (length(missing_pkgs)) {
+  install.packages(missing_pkgs)
+}
+
+invisible(lapply(packages, library, character.only = TRUE))
+
+dir.create("finance_data", showWarnings = FALSE)
+dir.create("finance_data/raw", showWarnings = FALSE)
+
+
+# 2. 공개 종목 목록 확보
+stock_url <- paste0(
+  "https://huggingface.co/datasets/",
+  "aikstockdata/korea-equity-daily/resolve/main/daily_prices.csv"
+)
+
+stock_file <- "finance_data/daily_prices.csv"
+
+if (!file.exists(stock_file)) {
+  download.file(stock_url, stock_file, mode = "wb")
+}
+
+price_data <- read_csv(
+  stock_file,
+  col_types = cols(
+    code = col_character(),
+    .default = col_guess()
+  ),
+  show_col_types = FALSE
+)
+
+stock_list <- price_data %>%
+  distinct(code, name_ko, market) %>%
+  filter(!is.na(code)) %>%
+  arrange(code)
+
+cat("수집 대상 종목:", nrow(stock_list), "\n")
+
+
+# 3. 재무정보 수집 함수
+get_finance <- function(code) {
+
+  url <- paste0(
+    "https://companyinfo.stock.naver.com/v1/company/ajax/",
+    "cF1001.aspx?cmp_cd=", code,
+    "&fin_typ=4&freq_typ=Y"
+  )
+
+  tryCatch({
+
+    page <- read_html(
+      url,
+      encoding = "EUC-KR"
+    )
+
+    tables <- html_table(page, fill = TRUE)
+
+    if (length(tables) == 0) {
+      return(NULL)
+    }
+
+    # 반환 테이블 저장
+    result <- map2(
+      tables,
+      seq_along(tables),
+      ~ mutate(.x, table_id = .y, code = code)
+    ) %>%
+      bind_rows()
+
+    result
+
+  }, error = function(e) {
+    message("실패: ", code, " / ", conditionMessage(e))
+    NULL
+  })
+}
+
+
+# 4. 전체 종목 재무정보 수집
+all_finance <- vector("list", nrow(stock_list))
+
+for (i in seq_len(nrow(stock_list))) {
+
+  code_i <- stock_list$code[i]
+
+  cat(
+    "[", i, "/", nrow(stock_list), "] ",
+    code_i, "\n"
+  )
+
+  all_finance[[i]] <- get_finance(code_i)
+
+  # 서버 과부하 방지용 간격
+  Sys.sleep(0.15)
+}
+
+raw_finance <- bind_rows(all_finance)
+
+write_csv(
+  raw_finance,
+  "finance_data/raw/finance_raw.csv"
+)
+
+write_csv(
+  stock_list,
+  "finance_data/stock_list.csv"
+)
+
+
+# 5. 질문별 지표 분류
+# 실제 기존 parser 지표명을 기준으로 분리
+
+q1_metrics <- c(
+  "매출액",
+  "영업이익",
+  "당기순이익"
+)
+
+q2_metrics <- c(
+  "영업이익률",
+  "순이익률",
+  "ROE(지배주주)"
+)
+
+q3_metrics <- c(
+  "부채비율",
+  "당좌비율",
+  "유보율"
+)
+
+q4_metrics <- c(
+  "매출액",
+  "영업이익",
+  "총자산"
+)
+
+q5_metrics <- c(
+  "EPS(원)",
+  "BPS(원)",
+  "주당배당금(원)",
+  "시가배당률(%)",
+  "배당성향(%)"
+)
+
+
+# 6. 질문별 수집 대상 목록 생성
+finance_question_map <- list(
+  Q1 = q1_metrics,
+  Q2 = q2_metrics,
+  Q3 = q3_metrics,
+  Q4 = q4_metrics,
+  Q5 = q5_metrics
+)
+
+write_csv(
+  tibble(
+    question = rep(names(finance_question_map),
+                  lengths(finance_question_map)),
+    metric = unlist(finance_question_map)
+  ),
+  "finance_data/finance_question_map.csv"
+)
+
+cat("\n수집 완료\n")
+cat("저장 위치: ", normalizePath("finance_data"), "\n")
